@@ -157,11 +157,15 @@ describe('parseBootstrapAdmin', () => {
 });
 
 describe('parseTrustProxy', () => {
-  it('maps off/on/number/list forms', () => {
+  it('maps off/on/list forms', () => {
     expect(parseTrustProxy('')).toBe(false);
     expect(parseTrustProxy('false')).toBe(false);
     expect(parseTrustProxy('true')).toBe(true);
-    expect(parseTrustProxy('2')).toBe(2);
     expect(parseTrustProxy('10.0.0.0/8')).toBe('10.0.0.0/8');
+    expect(parseTrustProxy('10.0.0.1, 172.18.0.0/16')).toBe('10.0.0.1, 172.18.0.0/16');
+  });
+
+  it('refuses a bare hop count, naming the value and the fix', () => {
+    expect(() => parseTrustProxy(' 2 ')).toThrow(/TRUSTED_PROXIES="2" is a hop count.*IP or CIDR/);
   });
 });
