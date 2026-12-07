@@ -118,7 +118,7 @@ const envSchema = z.object({
   // "authelia:todd"). When set, first-user-auto-admin is DISABLED.
   BOOTSTRAP_ADMIN: z.string().optional(),
   // Reverse-proxy awareness for client IPs (used for rate-limit keying). '' / 'false' =
-  // off; 'true' = trust all proxies; or a CIDR/IP list or hop count passed to Fastify.
+  // off; 'true' = trust all proxies; or a CIDR/IP list passed to Fastify.
   // Named to match narratorr's env (both map to Fastify's `trustProxy`).
   TRUSTED_PROXIES: z.string().default(''),
 
@@ -277,13 +277,16 @@ export function parseBootstrapAdmin(raw: string | undefined): { provider: string
   return { provider: raw.slice(0, idx).trim().toLowerCase(), value: raw.slice(idx + 1).trim() };
 }
 
-// Fastify trustProxy: '' / 'false' → off; 'true' → trust all; numeric → hop count;
-// anything else → passed through as a CIDR/IP list.
-export function parseTrustProxy(raw: string): boolean | number | string {
+// Fastify trustProxy: '' / 'false' → off; 'true' → trust all; anything else → a CIDR/IP list.
+// A bare hop count is refused: since Fastify 5.12 it trusts nothing (hop-only trust can't
+// validate the peer), so accepting it would silently key every client on the proxy's IP.
+export function parseTrustProxy(raw: string): boolean | string {
   const v = raw.trim();
   if (v === '' || v.toLowerCase() === 'false') return false;
   if (v.toLowerCase() === 'true') return true;
-  if (/^\d+$/.test(v)) return Number(v);
+  if (/^\d+$/.test(v)) {
+    throw new Error(`TRUSTED_PROXIES="${v}" is a hop count, which is no longer supported. List your proxy's IP or CIDR instead (e.g. 172.18.0.0/16).`);
+  }
   return v;
 }
 

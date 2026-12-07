@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MeDto } from '@shared/schemas/user';
 import type { FeaturesDto } from '@shared/schemas/features';
 import type { V1AudibleResult } from '@shared/schemas/v1/metadata';
+import type { SearchResponse } from '@shared/schemas/search';
 import { qk } from '../hooks';
 import { SearchPage } from './SearchPage';
 
@@ -56,9 +57,11 @@ const FEATURES_OFF = { ebooksEnabled: false, kindleDeliveryAvailable: false, kin
  * known TERMINAL query state instead of racing one.
  */
 let settleFeatures: ((response: Response) => void) | null;
+let searchBody: SearchResponse;
 
 beforeEach(() => {
   settleFeatures = null;
+  searchBody = { data: [hit], library: [] };
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL) => {
@@ -69,7 +72,7 @@ beforeEach(() => {
           settleFeatures = resolve;
         });
       }
-      if (url.startsWith('/api/search')) return Promise.resolve(jsonRes(200, { data: [hit] }));
+      if (url.startsWith('/api/search')) return Promise.resolve(jsonRes(200, searchBody));
       if (url.startsWith('/api/requests')) return Promise.resolve(jsonRes(200, { data: [], total: 0 }));
       return Promise.reject(new Error(`unexpected fetch: ${url}`));
     }),
@@ -81,7 +84,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function searchFor(term: string): Promise<QueryClient> {
+async function searchFor(term: string, expectTitle = 'The Hobbit'): Promise<QueryClient> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -90,7 +93,7 @@ async function searchFor(term: string): Promise<QueryClient> {
   );
   await userEvent.type(screen.getByRole('searchbox'), term);
   await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-  expect(await screen.findByText('The Hobbit')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: expectTitle })).toBeInTheDocument();
   return client;
 }
 
@@ -143,5 +146,45 @@ describe('SearchPage — the real feature source', () => {
     expect(screen.getByText('In library')).toBeInTheDocument();
     expect(getEbookButton()).toBeNull();
     expect(screen.queryByText('No eBook')).toBeNull();
+  });
+});
+
+describe('SearchPage — library-only hits', () => {
+  const manacled = {
+    title: 'Manacled',
+    authors: [{ name: 'SenLinYu' }],
+    narrators: [],
+    series: null,
+    cover: null,
+    library: { bookId: 'bk_manacled', status: 'imported' as const, companionEbook: { format: 'epub' as const, sizeBytes: 9 } },
+  };
+
+  it('renders an owned book Audible did not return after the Audible results, with its ebook', async () => {
+    searchBody = { data: [hit], library: [manacled] };
+    const client = await searchFor('manacled', 'Manacled');
+    await settleFeaturesTo(client, jsonRes(200, FEATURES_ON), 'success');
+
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(titles).toEqual(['The Hobbit', 'Manacled']);
+    expect(screen.getAllByRole('button', { name: /get ebook/i })).toHaveLength(2);
+  });
+
+  it('shows the library hit instead of "No results" when Audible returned nothing', async () => {
+    searchBody = { data: [], library: [manacled] };
+    await searchFor('manacled', 'Manacled');
+    expect(screen.queryByText('No results')).toBeNull();
+  });
+
+  it('still shows "No results" when both are empty', async () => {
+    searchBody = { data: [], library: [] };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <SearchPage />
+      </QueryClientProvider>,
+    );
+    await userEvent.type(screen.getByRole('searchbox'), 'zzz');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('No results')).toBeInTheDocument();
   });
 });

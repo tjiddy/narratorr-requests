@@ -70,20 +70,52 @@ describe('GET /api/search — handler', () => {
 
     const res = await search('dune', h.cookieFor(user));
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ data: [sample] });
+    expect(res.json()).toEqual({ data: [sample], library: [] });
     // Pin the delegation contract (search.ts:18): the handler must forward the AUTHENTICATED
     // user's id and the validated `q`, not some other user or a stale/raw query value —
     // a mock that returns the same data for any args would otherwise mask a wiring bug.
     expect(searchSpy).toHaveBeenCalledWith(user.id, 'dune');
   });
 
-  it('service throws SEARCH_THROTTLED → 429', async () => {
+  it('service throws SEARCH_THROTTLED → 429, and the library is never asked', async () => {
     const user = await insertUser(h.db, { role: 'user', status: 'active' });
     vi.spyOn(h.search, 'search').mockRejectedValue(tooManyRequests('SEARCH_THROTTLED', 'Too many searches — slow down a moment.'));
 
     const res = await search('dune', h.cookieFor(user));
     expect(res.statusCode).toBe(429);
     expect(res.json().error.code).toBe('SEARCH_THROTTLED');
+    expect(h.narratorr.libraryCalls).toEqual([]);
+  });
+
+  it('appends owned books Audible did not return, skipping ones an Audible result already shows', async () => {
+    const user = await insertUser(h.db, { role: 'user', status: 'active' });
+    const shown = { ...sample, library: { bookId: 'bk_shown', status: 'imported' as const } };
+    vi.spyOn(h.search, 'search').mockResolvedValue([shown]);
+    h.narratorr.libraryBooks = [
+      { id: 'bk_shown', title: 'Dune', authors: [], narrators: [], status: 'imported' },
+      { id: 'bk_manacled', title: 'Manacled', authors: [{ name: 'SenLinYu' }], narrators: [], status: 'imported', companionEbook: { format: 'epub', sizeBytes: 9 } },
+    ];
+
+    const res = await search('manacled', h.cookieFor(user));
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      data: [shown],
+      library: [{
+        title: 'Manacled', authors: [{ name: 'SenLinYu' }], narrators: [], series: null, cover: null,
+        library: { bookId: 'bk_manacled', status: 'imported', companionEbook: { format: 'epub', sizeBytes: 9 } },
+      }],
+    });
+    expect(h.narratorr.libraryCalls).toEqual([['manacled', 12]]);
+  });
+
+  it('a failing library search (e.g. an older narratorr 400) still returns the Audible results', async () => {
+    const user = await insertUser(h.db, { role: 'user', status: 'active' });
+    vi.spyOn(h.search, 'search').mockResolvedValue([sample]);
+    vi.spyOn(h.narratorr, 'searchLibrary').mockRejectedValue(new NarratorrError(400, 'BAD_REQUEST', 'unrecognized key search'));
+
+    const res = await search('dune', h.cookieFor(user));
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ data: [sample], library: [] });
   });
 
   it('service throws a generic NarratorrError → 502 scrubbed, raw upstream message absent', async () => {
