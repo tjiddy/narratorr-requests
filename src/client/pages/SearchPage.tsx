@@ -8,6 +8,7 @@ import { SearchIcon } from '../components/icons';
 import { Button } from '../components/Button';
 import { QuotaMeter } from '../components/QuotaMeter';
 import { ApiError } from '../api';
+import { orderSearchResults } from '../search-order';
 
 export function SearchPage() {
   const [input, setInput] = useState('');
@@ -24,6 +25,11 @@ export function SearchPage() {
     for (const r of mine.data?.data ?? []) map.set(r.asin, r.status);
     return map;
   }, [mine.data]);
+
+  const results = useMemo(
+    () => (search.data ? orderSearchResults(q, search.data.data, search.data.library) : []),
+    [q, search.data],
+  );
 
   // Search on submit only — each query round-trips to narratorr → Audnexus, so we
   // never fire on keystroke (that hammered the metadata provider and tripped rate limits).
@@ -68,26 +74,27 @@ export function SearchPage() {
             {search.error instanceof ApiError ? search.error.message : 'Search failed'}
           </p>
         )}
-        {search.data && search.data.data.length === 0 && search.data.library.length === 0 && !search.isFetching && (
+        {search.data && results.length === 0 && !search.isFetching && (
           <EmptyState
             icon={SearchIcon}
             title="No results"
             subtitle={`Nothing matched “${q}”. Try a different title, author, or series.`}
           />
         )}
-        {search.data && (search.data.data.length > 0 || search.data.library.length > 0) && (
+        {results.length > 0 && (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {search.data.data.map((r) => (
-              <BookCard
-                key={r.asin}
-                result={r}
-                requestedStatus={statusByAsin.get(r.asin)}
-                ebooksEnabled={ebooksEnabled}
-              />
-            ))}
-            {search.data.library.map((r) => (
-              <BookCard key={r.library.bookId} result={r} ebooksEnabled={ebooksEnabled} />
-            ))}
+            {results.map((r) =>
+              'asin' in r ? (
+                <BookCard
+                  key={r.asin}
+                  result={r}
+                  requestedStatus={statusByAsin.get(r.asin)}
+                  ebooksEnabled={ebooksEnabled}
+                />
+              ) : (
+                <BookCard key={r.library.bookId} result={r} ebooksEnabled={ebooksEnabled} />
+              ),
+            )}
           </div>
         )}
       </div>

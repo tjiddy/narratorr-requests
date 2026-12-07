@@ -35,6 +35,7 @@ function fakeClient(): INarratorrClient & {
   searchLibrary: ReturnType<typeof vi.fn>;
   addBook: ReturnType<typeof vi.fn>;
   getBook: ReturnType<typeof vi.fn>;
+  getBookCover: ReturnType<typeof vi.fn>;
   getSystem: ReturnType<typeof vi.fn>;
   getCapabilities: ReturnType<typeof vi.fn>;
 } {
@@ -43,6 +44,7 @@ function fakeClient(): INarratorrClient & {
     searchLibrary: vi.fn().mockResolvedValue([]),
     addBook: vi.fn().mockResolvedValue(book),
     getBook: vi.fn().mockResolvedValue(book),
+    getBookCover: vi.fn().mockResolvedValue({ contentType: 'image/png', bytes: new Uint8Array([1]) }),
     getSystem: vi.fn().mockResolvedValue(system),
     getCapabilities: vi.fn().mockResolvedValue(capabilities),
   };
@@ -71,6 +73,7 @@ describe('NarratorrClientHolder', () => {
     expect(holder.configured).toBe(false);
     await expect(awaited(() => holder.searchMetadata('q'))).rejects.toMatchObject(NOT_CONFIGURED);
     await expect(awaited(() => holder.searchLibrary('q', 12))).rejects.toMatchObject(NOT_CONFIGURED);
+    await expect(awaited(() => holder.getBookCover('bk_1'))).rejects.toMatchObject(NOT_CONFIGURED);
     await expect(awaited(() => holder.addBook('B1'))).rejects.toMatchObject(NOT_CONFIGURED);
     await expect(awaited(() => holder.getBook('bk_1'))).rejects.toMatchObject(NOT_CONFIGURED);
     await expect(awaited(() => holder.getSystem())).rejects.toMatchObject(NOT_CONFIGURED);
@@ -95,6 +98,8 @@ describe('NarratorrClientHolder', () => {
     inner.searchLibrary.mockResolvedValue([book]);
     await expect(holder.searchLibrary('manacled', 12)).resolves.toEqual([book]);
     expect(inner.searchLibrary).toHaveBeenCalledWith('manacled', 12);
+    await expect(holder.getBookCover('bk_1')).resolves.toEqual({ contentType: 'image/png', bytes: new Uint8Array([1]) });
+    expect(inner.getBookCover).toHaveBeenCalledWith('bk_1');
     await expect(holder.addBook('B07KCQDQR9')).resolves.toBe(book);
     expect(inner.addBook).toHaveBeenCalledWith('B07KCQDQR9');
     await expect(holder.getBook('bk_42')).resolves.toBe(book);

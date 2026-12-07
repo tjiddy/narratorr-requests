@@ -10,6 +10,7 @@ import { registerSettingsRoutes } from './settings.js';
 import { registerSystemRoutes } from './system.js';
 import { registerFeatureRoutes } from './features.js';
 import { registerEbookRoutes } from './ebooks.js';
+import { registerLibraryCoverRoutes } from './library-covers.js';
 
 export function registerRoutes(app: FastifyInstance, deps: AppDeps): void {
   registerHealthRoutes(app, deps);
@@ -22,4 +23,5 @@ export function registerRoutes(app: FastifyInstance, deps: AppDeps): void {
   registerSystemRoutes(app, deps);
   registerFeatureRoutes(app, deps);
   registerEbookRoutes(app, deps);
+  registerLibraryCoverRoutes(app, deps);
 }
