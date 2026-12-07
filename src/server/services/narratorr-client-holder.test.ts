@@ -32,6 +32,7 @@ const awaited = (fn: () => unknown) => Promise.resolve().then(fn);
 /** A `vi.fn()`-backed inner client so delegation can be asserted with `toHaveBeenCalledWith`. */
 function fakeClient(): INarratorrClient & {
   searchMetadata: ReturnType<typeof vi.fn>;
+  searchLibrary: ReturnType<typeof vi.fn>;
   addBook: ReturnType<typeof vi.fn>;
   getBook: ReturnType<typeof vi.fn>;
   getSystem: ReturnType<typeof vi.fn>;
@@ -39,6 +40,7 @@ function fakeClient(): INarratorrClient & {
 } {
   return {
     searchMetadata: vi.fn().mockResolvedValue([]),
+    searchLibrary: vi.fn().mockResolvedValue([]),
     addBook: vi.fn().mockResolvedValue(book),
     getBook: vi.fn().mockResolvedValue(book),
     getSystem: vi.fn().mockResolvedValue(system),
@@ -68,6 +70,7 @@ describe('NarratorrClientHolder', () => {
     const holder = new NarratorrClientHolder();
     expect(holder.configured).toBe(false);
     await expect(awaited(() => holder.searchMetadata('q'))).rejects.toMatchObject(NOT_CONFIGURED);
+    await expect(awaited(() => holder.searchLibrary('q', 12))).rejects.toMatchObject(NOT_CONFIGURED);
     await expect(awaited(() => holder.addBook('B1'))).rejects.toMatchObject(NOT_CONFIGURED);
     await expect(awaited(() => holder.getBook('bk_1'))).rejects.toMatchObject(NOT_CONFIGURED);
     await expect(awaited(() => holder.getSystem())).rejects.toMatchObject(NOT_CONFIGURED);
@@ -89,6 +92,9 @@ describe('NarratorrClientHolder', () => {
     expect(holder.configured).toBe(true);
     await expect(holder.searchMetadata('hail mary')).resolves.toBe(results);
     expect(inner.searchMetadata).toHaveBeenCalledWith('hail mary');
+    inner.searchLibrary.mockResolvedValue([book]);
+    await expect(holder.searchLibrary('manacled', 12)).resolves.toEqual([book]);
+    expect(inner.searchLibrary).toHaveBeenCalledWith('manacled', 12);
     await expect(holder.addBook('B07KCQDQR9')).resolves.toBe(book);
     expect(inner.addBook).toHaveBeenCalledWith('B07KCQDQR9');
     await expect(holder.getBook('bk_42')).resolves.toBe(book);

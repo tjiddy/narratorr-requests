@@ -6,6 +6,7 @@ import type { MeDto } from '@shared/schemas/user';
 import type { FeaturesDto } from '@shared/schemas/features';
 import type { V1AudibleResult } from '@shared/schemas/v1/metadata';
 import type { V1CompanionEbook } from '@shared/schemas/v1/companion-ebook';
+import type { LibraryHit } from '@shared/schemas/search';
 import { BookCard } from './BookCard';
 
 /**
@@ -202,5 +203,37 @@ describe('BookCard — companion-ebook affordance', () => {
     // …and it still closes on its OWN control.
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('BookCard — a library-only hit (no ASIN)', () => {
+  const hit = (status: LibraryHit['library']['status'], companion: V1CompanionEbook | null = EPUB): LibraryHit => ({
+    title: 'Manacled',
+    authors: [{ name: 'SenLinYu' }],
+    narrators: [],
+    series: null,
+    cover: null,
+    library: { bookId: 'bk_manacled', status, companionEbook: companion },
+  });
+
+  it('shows "In library" and a working Get eBook button, and never a Request button', async () => {
+    renderCard({ result: hit('imported'), ebooksEnabled: true });
+
+    expect(screen.getByText('In library')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /request/i })).toBeNull();
+    await userEvent.click(getEbookButton()!);
+    expect(await screen.findByRole('dialog', { name: 'Manacled' })).toBeInTheDocument();
+  });
+
+  it('shows "On the way" for an in-flight book', () => {
+    renderCard({ result: hit('downloading'), ebooksEnabled: true });
+    expect(screen.getByText('On the way')).toBeInTheDocument();
+    expect(getEbookButton()).toBeNull();
+  });
+
+  it('renders an empty action slot, not a Request button, for a state that would otherwise offer one', () => {
+    renderCard({ result: hit('failed'), ebooksEnabled: true });
+    expect(screen.getByRole('heading', { name: 'Manacled' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

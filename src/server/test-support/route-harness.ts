@@ -81,6 +81,13 @@ export class FakeNarratorrClient implements INarratorrClient {
   async searchMetadata(): Promise<[]> {
     return [];
   }
+  /** What the library search returns; every call's `[q, limit]` is recorded. */
+  libraryBooks: V1Book[] = [];
+  libraryCalls: [string, number][] = [];
+  async searchLibrary(q: string, limit: number): Promise<V1Book[]> {
+    this.libraryCalls.push([q, limit]);
+    return this.libraryBooks;
+  }
   async addBook(asin: string): Promise<V1Book> {
     this.added.push(asin);
     this.seq += 1;

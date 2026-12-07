@@ -70,6 +70,10 @@ export class NarratorrClientHolder implements INarratorrClient, IEbookStreamClie
     return this.require().json.searchMetadata(q);
   }
 
+  searchLibrary(q: string, limit: number) {
+    return this.require().json.searchLibrary(q, limit);
+  }
+
   addBook(asin: string) {
     return this.require().json.addBook(asin);
   }

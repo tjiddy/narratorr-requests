@@ -70,6 +70,9 @@ describe('POST /api/requests — terminal handoff failure emits request.failed',
     async searchMetadata(): Promise<[]> {
       return [];
     }
+    async searchLibrary(): Promise<[]> {
+      return [];
+    }
     async addBook(): Promise<V1Book> {
       throw new NarratorrError(422, 'asin_not_resolved', 'unresolvable');
     }

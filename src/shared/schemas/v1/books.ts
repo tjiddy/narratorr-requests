@@ -82,3 +82,8 @@ export const v1BookSchema = z.object({
   createdAt: isoDateString.optional(),
 });
 export type V1Book = z.infer<typeof v1BookSchema>;
+
+// --- GET /api/v1/books?search=…&limit=… → { data: V1Book[], total } (narratorr #2640) --------
+// Substring match on title, series, or author. Non-strict: we ignore `total`. A narratorr that
+// predates the `search` filter rejects the unknown param with a 400.
+export const v1BookListSchema = z.object({ data: z.array(v1BookSchema) });

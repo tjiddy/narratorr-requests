@@ -68,14 +68,14 @@ export function SearchPage() {
             {search.error instanceof ApiError ? search.error.message : 'Search failed'}
           </p>
         )}
-        {search.data && search.data.data.length === 0 && !search.isFetching && (
+        {search.data && search.data.data.length === 0 && search.data.library.length === 0 && !search.isFetching && (
           <EmptyState
             icon={SearchIcon}
             title="No results"
             subtitle={`Nothing matched “${q}”. Try a different title, author, or series.`}
           />
         )}
-        {search.data && search.data.data.length > 0 && (
+        {search.data && (search.data.data.length > 0 || search.data.library.length > 0) && (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {search.data.data.map((r) => (
               <BookCard
@@ -84,6 +84,9 @@ export function SearchPage() {
                 requestedStatus={statusByAsin.get(r.asin)}
                 ebooksEnabled={ebooksEnabled}
               />
+            ))}
+            {search.data.library.map((r) => (
+              <BookCard key={r.library.bookId} result={r} ebooksEnabled={ebooksEnabled} />
             ))}
           </div>
         )}
