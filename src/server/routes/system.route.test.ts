@@ -26,6 +26,9 @@ function systemClient(getSystem: () => Promise<V1System>): INarratorrClient {
     async getBook(): Promise<V1Book> {
       throw new Error('n/a');
     },
+    async getBookCover(): Promise<never> {
+      throw new Error('n/a');
+    },
     async getCapabilities(): Promise<V1Capabilities> {
       throw new Error('n/a');
     },

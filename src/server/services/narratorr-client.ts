@@ -107,6 +107,21 @@ function readExistingId(body: unknown): string | null {
   return typeof id === 'string' && id ? id : null;
 }
 
+interface RequestOptions {
+  body?: unknown;
+  headers?: Record<string, string>;
+  query?: Record<string, unknown>;
+}
+
+/** narratorr's own cover-upload cap; anything larger isn't a cover it would have stored. */
+export const MAX_COVER_BYTES = 10 * 1024 * 1024;
+
+export interface BookCover {
+  /** Upstream `content-type`, verbatim; the route decides what to do with it. */
+  contentType: string | null;
+  bytes: Uint8Array;
+}
+
 /**
  * Typed client over the vendored `/api/v1` contract — three calls: search, add,
  * poll. In standalone mode the same code is intercepted by the MSW handler set
@@ -138,6 +153,28 @@ export class NarratorrClient {
       query: { search: q, limit },
     });
     return res.data;
+  }
+
+  /**
+   * A library book's cover bytes, for books whose cover lives in narratorr rather than on a public
+   * host. Buffered, not streamed: narratorr caps cover uploads at 10 MiB.
+   */
+  async getBookCover(publicId: string): Promise<BookCover> {
+    const path = `/api/v1/books/${encodeURIComponent(publicId)}/cover`;
+    const label = `Narratorr GET ${path}`;
+    const { res, body } = await this.exchange('GET', path, {}, async (r) => {
+      const declared = Number(r.headers.get('content-length'));
+      if (r.ok && declared > MAX_COVER_BYTES) {
+        void r.body?.cancel().catch(() => {});
+        return null;
+      }
+      return new Uint8Array(await r.arrayBuffer());
+    });
+    if (!res.ok) throw classifyErrorBody(label, res.status, new TextDecoder().decode(body ?? new Uint8Array()));
+    if (body === null || body.byteLength > MAX_COVER_BYTES) {
+      throw new NarratorrError(res.status, 'TOO_LARGE', `${label} returned an oversized cover`);
+    }
+    return { contentType: res.headers.get('content-type'), bytes: body };
   }
 
   /**
@@ -220,48 +257,10 @@ export class NarratorrClient {
     method: string,
     path: string,
     schema: S,
-    opts: { body?: unknown; headers?: Record<string, string>; query?: Record<string, unknown> } = {},
+    opts: RequestOptions = {},
   ): Promise<z.infer<S>> {
-    const url = this.buildUrl(path, opts.query);
     const label = `Narratorr ${method} ${path}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    // Keep the abort armed across BOTH the header read (`fetch`) and the body read
-    // (`res.text()`): the timeout must bound a narratorr that flushes headers then stalls
-    // the body, not just a slow-to-respond one. Clearing the timer in a `finally` that wraps
-    // both — and translating an abort raised by either — is why the body read sits inside
-    // this try. Everything after (JSON parse, error/contract handling) runs with the timer
-    // already cleared, so no path leaks it.
-    let res: Response;
-    let text: string;
-    try {
-      res = await fetch(url, {
-        method,
-        signal: controller.signal,
-        // A redirect must surface as OUR error rather than replaying the api key at the target:
-        // the WHATWG cross-origin stripping rule covers `Authorization`, not our custom
-        // `X-Api-Key`, so a followed 30x would hand the key to a host the upstream chose.
-        // `redirect: 'error'` rejects the fetch, which the catch below classifies as NETWORK.
-        redirect: 'error',
-        headers: {
-          'X-Api-Key': this.apiKey,
-          ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
-          ...opts.headers,
-        },
-        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
-      });
-      text = await res.text();
-    } catch (err: unknown) {
-      // Our OWN manual `controller.abort()` above is the mechanism, and it surfaces as an
-      // `AbortError` — this predicate is the only part of the classification that is specific to
-      // THIS client. What the boolean MEANS (code + message word) belongs to the shared
-      // `classifyTransportFailure`, which `NarratorrStreamClient` calls too, so the taxonomy
-      // cannot drift between them (#173).
-      throw classifyTransportFailure(label, err instanceof Error && err.name === 'AbortError');
-    } finally {
-      clearTimeout(timer);
-    }
+    const { res, body: text } = await this.exchange(method, path, opts, (r) => r.text());
 
     // The non-2xx branch owns the WHOLE text→error decision, ahead of any parse. Keeping the
     // parse below it is what scopes the empty-body → NON_JSON rule to failures structurally: a
@@ -282,11 +281,61 @@ export class NarratorrClient {
     }
     return result.data;
   }
+
+  /** One timed round-trip; `read` consumes the body while the timeout is still armed. */
+  private async exchange<T>(
+    method: string,
+    path: string,
+    opts: RequestOptions,
+    read: (res: Response) => Promise<T>,
+  ): Promise<{ res: Response; body: T }> {
+    const url = this.buildUrl(path, opts.query);
+    const label = `Narratorr ${method} ${path}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+    // Keep the abort armed across BOTH the header read (`fetch`) and the body read
+    // (`read`): the timeout must bound a narratorr that flushes headers then stalls
+    // the body, not just a slow-to-respond one. Clearing the timer in a `finally` that wraps
+    // both — and translating an abort raised by either — is why the body read sits inside
+    // this try. Everything after (JSON parse, error/contract handling) runs with the timer
+    // already cleared, so no path leaks it.
+    let res: Response;
+    let body: T;
+    try {
+      res = await fetch(url, {
+        method,
+        signal: controller.signal,
+        // A redirect must surface as OUR error rather than replaying the api key at the target:
+        // the WHATWG cross-origin stripping rule covers `Authorization`, not our custom
+        // `X-Api-Key`, so a followed 30x would hand the key to a host the upstream chose.
+        // `redirect: 'error'` rejects the fetch, which the catch below classifies as NETWORK.
+        redirect: 'error',
+        headers: {
+          'X-Api-Key': this.apiKey,
+          ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
+          ...opts.headers,
+        },
+        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+      });
+      body = await read(res);
+    } catch (err: unknown) {
+      // Our OWN manual `controller.abort()` above is the mechanism, and it surfaces as an
+      // `AbortError` — this predicate is the only part of the classification that is specific to
+      // THIS client. What the boolean MEANS (code + message word) belongs to the shared
+      // `classifyTransportFailure`, which `NarratorrStreamClient` calls too, so the taxonomy
+      // cannot drift between them (#173).
+      throw classifyTransportFailure(label, err instanceof Error && err.name === 'AbortError');
+    } finally {
+      clearTimeout(timer);
+    }
+    return { res, body };
+  }
 }
 
 export type INarratorrClient = Pick<
   NarratorrClient,
-  'searchMetadata' | 'searchLibrary' | 'addBook' | 'getBook' | 'getSystem' | 'getCapabilities'
+  'searchMetadata' | 'searchLibrary' | 'addBook' | 'getBook' | 'getBookCover' | 'getSystem' | 'getCapabilities'
 >;
 
 // Per-consumer slices of the full client surface. Each service depends only on the calls it
@@ -295,6 +344,8 @@ export type INarratorrClient = Pick<
 // The swappable `NarratorrClientHolder` satisfies all of them, so production wiring is unchanged.
 /** `SearchService` — the Audible metadata search and the library search beside it. */
 export type IMetadataSearchClient = Pick<INarratorrClient, 'searchMetadata' | 'searchLibrary'>;
+/** The library-cover proxy route only. */
+export type IBookCoverClient = Pick<INarratorrClient, 'getBookCover'>;
 /** `RequestService` — the approved-request handoff only. */
 export type IBookHandoffClient = Pick<INarratorrClient, 'addBook'>;
 /** `StatusPoller` — lifecycle polling only. */

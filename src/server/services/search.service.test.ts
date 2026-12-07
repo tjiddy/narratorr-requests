@@ -30,7 +30,7 @@ const audible = (bookId?: string): V1AudibleResult => ({
 });
 
 describe('libraryOnlyHits', () => {
-  it('maps a library book into a hit: no asin, null cover, the book id and status in `library`', () => {
+  it('maps a library book into a hit: no asin, a proxied cover, the book id and status in `library`', () => {
     const hits = libraryOnlyHits(
       [book('bk_man', { title: 'Manacled', series: { name: 'Dramione', position: 1 }, companionEbook: companion })],
       [],
@@ -40,7 +40,7 @@ describe('libraryOnlyHits', () => {
       authors: [{ name: 'SenLinYu' }],
       narrators: [],
       series: { name: 'Dramione', position: 1 },
-      cover: null,
+      cover: '/api/library/bk_man/cover',
       library: { bookId: 'bk_man', status: 'imported', companionEbook: companion },
     }]);
     expect(hits[0]).not.toHaveProperty('asin');
