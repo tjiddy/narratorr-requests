@@ -17,6 +17,9 @@ function systemClient(getSystem: () => Promise<V1System>): INarratorrClient {
     async searchMetadata() {
       return [];
     },
+    async searchLibrary() {
+      return [];
+    },
     async addBook(): Promise<V1Book> {
       throw new Error('n/a');
     },

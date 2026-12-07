@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { V1AudibleResult } from '@shared/schemas/v1/metadata';
+import type { LibraryHit } from '@shared/schemas/search';
 import type { V1CompanionEbook } from '@shared/schemas/v1/companion-ebook';
 import type { RequestStatus } from '@shared/schemas/request';
 import { useRequestBook } from '../hooks';
@@ -16,12 +17,12 @@ export function BookCard({
   requestedStatus,
   ebooksEnabled = false,
 }: {
-  result: V1AudibleResult;
+  /** A `LibraryHit` has no ASIN, so it can never show the Request button. */
+  result: V1AudibleResult | LibraryHit;
   requestedStatus?: RequestStatus | undefined;
   /** Always sourced from `ebooksVisible(useFeatures(…))`, never from `.data` directly. */
   ebooksEnabled?: boolean | undefined;
 }) {
-  const request = useRequestBook();
   // SNAPSHOT taken at click time and held until the sheet's own close: the shared search cache can
   // refresh the `library` annotation underneath an open dialog.
   const [sheet, setSheet] = useState<EbookSheetTarget | null>(null);
@@ -104,19 +105,28 @@ export function BookCard({
               )}
             </>
           ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              loading={request.isPending}
-              onClick={() => request.mutate(result)}
-              className="w-full justify-center"
-            >
-              {request.isPending ? 'Requesting…' : 'Request'}
-            </Button>
+            <RequestButton result={result} />
           )}
         </div>
       </div>
       {sheet && <EbookSheet target={sheet} onClose={() => setSheet(null)} />}
     </div>
+  );
+}
+
+/** Renders nothing for a library-only hit: without an ASIN there is nothing to request. */
+function RequestButton({ result }: { result: V1AudibleResult | LibraryHit }) {
+  const request = useRequestBook();
+  if (!('asin' in result)) return null;
+  return (
+    <Button
+      variant="primary"
+      size="sm"
+      loading={request.isPending}
+      onClick={() => request.mutate(result)}
+      className="w-full justify-center"
+    >
+      {request.isPending ? 'Requesting…' : 'Request'}
+    </Button>
   );
 }

@@ -313,6 +313,21 @@ export function narratorrV1Handlers(baseUrl: string = MOCK_BASE_URL): RequestHan
       return HttpResponse.json(toBook(state, Date.now()), { status: 201 });
     }),
 
+    // 2b. Library search (narratorr #2640): substring on title, series, or author over owned books.
+    http.get(`${baseUrl}/api/v1/books`, ({ request }) => {
+      const unauth = requireApiKey(request);
+      if (unauth) return unauth;
+      const params = new URL(request.url).searchParams;
+      const q = (params.get('search') ?? '').trim().toLowerCase();
+      const limit = Number(params.get('limit') ?? 50);
+      const now = Date.now();
+      const all = [...bookById.values()].map((s) => toBook(s, now)).filter((b) => {
+        const hay = `${b.title} ${b.authors.map((a) => a.name).join(' ')} ${b.series?.name ?? ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+      return HttpResponse.json({ data: all.slice(0, limit), total: all.length });
+    }),
+
     // 3. Poll the book's lifecycle (SHIPPED, #1441).
     http.get(`${baseUrl}/api/v1/books/:id`, ({ request, params }) => {
       const unauth = requireApiKey(request);

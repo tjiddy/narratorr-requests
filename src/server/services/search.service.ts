@@ -1,6 +1,31 @@
 import type { V1AudibleResult } from '../../shared/schemas/v1/metadata.js';
+import type { V1Book } from '../../shared/schemas/v1/books.js';
+import type { LibraryHit } from '../../shared/schemas/search.js';
 import type { IMetadataSearchClient } from './narratorr-client.js';
 import { tooManyRequests } from '../util/errors.js';
+
+/** Caps library-only hits so a broad query ("the") can't bury the Audible results. */
+export const LIBRARY_HIT_LIMIT = 12;
+
+/**
+ * Library books worth showing beside the Audible results: not already one of them (same
+ * narratorr book), and not `failed`/`missing`, which leave a requester nothing to do since a
+ * library hit can't be requested. Cover is null: narratorr's cover URL needs its API key, which
+ * never reaches the browser.
+ */
+export function libraryOnlyHits(books: V1Book[], audible: V1AudibleResult[]): LibraryHit[] {
+  const shown = new Set(audible.flatMap((r) => (r.library ? [r.library.bookId] : [])));
+  return books
+    .filter((b) => !shown.has(b.id) && b.status !== 'failed' && b.status !== 'missing')
+    .map((b) => ({
+      title: b.title,
+      authors: b.authors,
+      narrators: b.narrators,
+      series: b.series ?? null,
+      cover: null,
+      library: { bookId: b.id, status: b.status, companionEbook: b.companionEbook ?? null },
+    }));
+}
 
 export interface SearchServiceOptions {
   /** How long a query's results are cached (shared across users). */
@@ -71,6 +96,16 @@ export class SearchService {
     this.cache.set(key, { at: nowMs, data });
     this.evictIfNeeded();
     return data;
+  }
+
+  /**
+   * Live, never cached: unlike the Audible results this is local narratorr state, and a book
+   * imported a minute ago should show. Runs only after {@link search} succeeds, so it inherits
+   * that call's throttle rather than adding an unthrottled path.
+   */
+  async searchLibrary(query: string, audible: V1AudibleResult[]): Promise<LibraryHit[]> {
+    const books = await this.client.searchLibrary(query.trim(), LIBRARY_HIT_LIMIT);
+    return libraryOnlyHits(books, audible);
   }
 
   private consumeToken(userId: number, nowMs: number): void {

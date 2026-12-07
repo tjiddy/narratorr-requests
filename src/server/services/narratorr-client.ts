@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { v1AudibleSearchSchema, type V1AudibleResult } from '../../shared/schemas/v1/metadata.js';
-import { v1BookSchema, type V1Book } from '../../shared/schemas/v1/books.js';
+import { v1BookSchema, v1BookListSchema, type V1Book } from '../../shared/schemas/v1/books.js';
 import { v1SystemSchema, type V1System } from '../../shared/schemas/v1/system.js';
 import { v1CapabilitiesSchema, type V1Capabilities } from '../../shared/schemas/v1/capabilities.js';
 import { errorEnvelopeSchema } from '../../shared/schemas/v1/common.js';
@@ -128,6 +128,14 @@ export class NarratorrClient {
   async searchMetadata(q: string): Promise<V1AudibleResult[]> {
     const res = await this.request('GET', '/api/v1/metadata/search', v1AudibleSearchSchema, {
       query: { q },
+    });
+    return res.data;
+  }
+
+  /** Library books whose title, series, or author contains `q`, Audible-listed or not. */
+  async searchLibrary(q: string, limit: number): Promise<V1Book[]> {
+    const res = await this.request('GET', '/api/v1/books', v1BookListSchema, {
+      query: { search: q, limit },
     });
     return res.data;
   }
@@ -278,15 +286,15 @@ export class NarratorrClient {
 
 export type INarratorrClient = Pick<
   NarratorrClient,
-  'searchMetadata' | 'addBook' | 'getBook' | 'getSystem' | 'getCapabilities'
+  'searchMetadata' | 'searchLibrary' | 'addBook' | 'getBook' | 'getSystem' | 'getCapabilities'
 >;
 
 // Per-consumer slices of the full client surface. Each service depends only on the calls it
 // actually makes, so widening `INarratorrClient` (as `getCapabilities` did in issue #144) doesn't
 // structurally force a capability method onto search/handoff/poller fakes that never call one.
 // The swappable `NarratorrClientHolder` satisfies all of them, so production wiring is unchanged.
-/** `SearchService` — metadata search only. */
-export type IMetadataSearchClient = Pick<INarratorrClient, 'searchMetadata'>;
+/** `SearchService` — the Audible metadata search and the library search beside it. */
+export type IMetadataSearchClient = Pick<INarratorrClient, 'searchMetadata' | 'searchLibrary'>;
 /** `RequestService` — the approved-request handoff only. */
 export type IBookHandoffClient = Pick<INarratorrClient, 'addBook'>;
 /** `StatusPoller` — lifecycle polling only. */

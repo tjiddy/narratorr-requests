@@ -2,6 +2,7 @@ import type { MeDto, UserDto, UpdateUserBody, UpdateMeBody, AuthProvidersDto } f
 import type { RequestDto, RequestStatus } from '@shared/schemas/request';
 import { isPublicHttpsUrl } from '@shared/schemas/request';
 import type { V1AudibleResult } from '@shared/schemas/v1/metadata';
+import type { SearchResponse } from '@shared/schemas/search';
 import type { ListEnvelope } from '@shared/schemas/v1/common';
 import type {
   ConnectorSettingsDto,
@@ -63,7 +64,7 @@ export const updateMe = (body: UpdateMeBody) =>
   })).then(parse<MeDto>);
 
 export const searchCatalog = (q: string) =>
-  fetch(`/api/search?q=${encodeURIComponent(q)}`, opts()).then(parse<{ data: V1AudibleResult[] }>);
+  fetch(`/api/search?q=${encodeURIComponent(q)}`, opts()).then(parse<SearchResponse>);
 
 /** Optional offset/limit paging for the list endpoints. Omitting both leaves the URL
  *  bare so the server applies its 50/0 default — the request set Search reads is unchanged. */

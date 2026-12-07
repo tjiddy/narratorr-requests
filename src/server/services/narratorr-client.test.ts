@@ -27,6 +27,39 @@ describe('NarratorrClient parsing (happy path against the mock)', () => {
     expect(results[0]?.title).toBe('Project Hail Mary');
   });
 
+  it('searches the library with `search` + `limit` and parses the book list through the contract', async () => {
+    const added = await client.addBook('B07KCQDQR9');
+    await client.addBook('B002V1A0WE');
+    const books = await client.searchLibrary('hail', 5);
+    expect(books.map((b) => b.id)).toEqual([added.id]);
+    expect(books[0]?.title).toBe('Project Hail Mary');
+  });
+
+  it('sends the library query as `search` and `limit` with the api key', async () => {
+    let seen: URL | null = null;
+    let key: string | null = null;
+    server.use(
+      http.get(`${MOCK_BASE_URL}/api/v1/books`, ({ request }) => {
+        seen = new URL(request.url);
+        key = request.headers.get('x-api-key');
+        return HttpResponse.json({ data: [], total: 0 });
+      }),
+    );
+    await expect(client.searchLibrary('manacled', 12)).resolves.toEqual([]);
+    expect(seen!.searchParams.get('search')).toBe('manacled');
+    expect(seen!.searchParams.get('limit')).toBe('12');
+    expect(key).toBe('test-key');
+  });
+
+  it('surfaces a narratorr that predates the `search` filter (400) as an upstream error', async () => {
+    server.use(
+      http.get(`${MOCK_BASE_URL}/api/v1/books`, () =>
+        HttpResponse.json(errorBody('BAD_REQUEST', 'unrecognized key search'), { status: 400 }),
+      ),
+    );
+    await expect(client.searchLibrary('x', 12)).rejects.toMatchObject({ upstreamStatus: 400 });
+  });
+
   it('is idempotent on ASIN for addBook (201 then 409→existingId resolves to the same book)', async () => {
     const a = await client.addBook('B07KCQDQR9'); // 201 created
     const b = await client.addBook('B07KCQDQR9'); // 409 + existingId → fetched
