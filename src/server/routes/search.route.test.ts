@@ -101,7 +101,7 @@ describe('GET /api/search — handler', () => {
     expect(res.json()).toEqual({
       data: [shown],
       library: [{
-        title: 'Manacled', authors: [{ name: 'SenLinYu' }], narrators: [], series: null, cover: null,
+        title: 'Manacled', authors: [{ name: 'SenLinYu' }], narrators: [], series: null, cover: '/api/library/bk_manacled/cover',
         library: { bookId: 'bk_manacled', status: 'imported', companionEbook: { format: 'epub', sizeBytes: 9 } },
       }],
     });

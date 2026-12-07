@@ -79,6 +79,9 @@ describe('POST /api/requests — terminal handoff failure emits request.failed',
     async getBook(id: string): Promise<V1Book> {
       return { id, title: 'A Book', authors: [], narrators: [], status: 'searching' };
     }
+    async getBookCover(): Promise<never> {
+      throw new Error('n/a');
+    }
     async getSystem(): Promise<V1System> {
       return { version: 'v1.0.0' };
     }

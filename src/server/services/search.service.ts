@@ -3,6 +3,7 @@ import type { V1Book } from '../../shared/schemas/v1/books.js';
 import type { LibraryHit } from '../../shared/schemas/search.js';
 import type { IMetadataSearchClient } from './narratorr-client.js';
 import { tooManyRequests } from '../util/errors.js';
+import { libraryCoverPath } from '../../shared/library-cover.js';
 
 /** Caps library-only hits so a broad query ("the") can't bury the Audible results. */
 export const LIBRARY_HIT_LIMIT = 12;
@@ -10,8 +11,8 @@ export const LIBRARY_HIT_LIMIT = 12;
 /**
  * Library books worth showing beside the Audible results: not already one of them (same
  * narratorr book), and not `failed`/`missing`, which leave a requester nothing to do since a
- * library hit can't be requested. Cover is null: narratorr's cover URL needs its API key, which
- * never reaches the browser.
+ * library hit can't be requested. Covers always go through our proxy: narratorr's own cover URL
+ * needs its API key, and the proxy 404s (→ the title fallback) when there's no image.
  */
 export function libraryOnlyHits(books: V1Book[], audible: V1AudibleResult[]): LibraryHit[] {
   const shown = new Set(audible.flatMap((r) => (r.library ? [r.library.bookId] : [])));
@@ -22,7 +23,7 @@ export function libraryOnlyHits(books: V1Book[], audible: V1AudibleResult[]): Li
       authors: b.authors,
       narrators: b.narrators,
       series: b.series ?? null,
-      cover: null,
+      cover: libraryCoverPath(b.id),
       library: { bookId: b.id, status: b.status, companionEbook: b.companionEbook ?? null },
     }));
 }

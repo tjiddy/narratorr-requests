@@ -25,7 +25,7 @@ import { createSessionToken } from '../util/session.js';
 import type { Db } from '../../db/client.js';
 import type { AppConfig } from '../config.js';
 import type { AppDeps } from '../services/deps.js';
-import type { INarratorrClient } from '../services/narratorr-client.js';
+import { NarratorrError, type BookCover, type INarratorrClient } from '../services/narratorr-client.js';
 import type { IEbookStreamClient, NarratorrEbookStream } from '../services/narratorr-stream-client.js';
 import type { V1Book } from '../../shared/schemas/v1/books.js';
 import type { V1System } from '../../shared/schemas/v1/system.js';
@@ -103,6 +103,15 @@ export class FakeNarratorrClient implements INarratorrClient {
       status: this.status,
       ...(this.companions.has(id) && { companionEbook: this.companions.get(id) ?? null }),
     };
+  }
+  /** Covers by book id; an absent id is narratorr's 404. Every requested id is recorded. */
+  covers = new Map<string, BookCover>();
+  coverCalls: string[] = [];
+  async getBookCover(id: string): Promise<BookCover> {
+    this.coverCalls.push(id);
+    const cover = this.covers.get(id);
+    if (!cover) throw new NarratorrError(404, 'NOT_FOUND', 'No cover image');
+    return cover;
   }
   async getSystem(): Promise<V1System> {
     return { version: 'v1.0.0' };

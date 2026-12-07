@@ -82,6 +82,10 @@ export class NarratorrClientHolder implements INarratorrClient, IEbookStreamClie
     return this.require().json.getBook(publicId);
   }
 
+  getBookCover(publicId: string) {
+    return this.require().json.getBookCover(publicId);
+  }
+
   getSystem() {
     return this.require().json.getSystem();
   }

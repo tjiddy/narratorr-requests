@@ -159,14 +159,22 @@ describe('SearchPage — library-only hits', () => {
     library: { bookId: 'bk_manacled', status: 'imported' as const, companionEbook: { format: 'epub' as const, sizeBytes: 9 } },
   };
 
-  it('renders an owned book Audible did not return after the Audible results, with its ebook', async () => {
+  it('puts an owned book whose title is exactly the query ahead of the Audible results, with its ebook', async () => {
     searchBody = { data: [hit], library: [manacled] };
     const client = await searchFor('manacled', 'Manacled');
     await settleFeaturesTo(client, jsonRes(200, FEATURES_ON), 'success');
 
     const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(titles).toEqual(['The Hobbit', 'Manacled']);
+    expect(titles).toEqual(['Manacled', 'The Hobbit']);
     expect(screen.getAllByRole('button', { name: /get ebook/i })).toHaveLength(2);
+  });
+
+  it('renders an owned book that is not an exact match after the Audible results', async () => {
+    searchBody = { data: [hit], library: [manacled] };
+    await searchFor('senlinyu', 'Manacled');
+
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(titles).toEqual(['The Hobbit', 'Manacled']);
   });
 
   it('shows the library hit instead of "No results" when Audible returned nothing', async () => {

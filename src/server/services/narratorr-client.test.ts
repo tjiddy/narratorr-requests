@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { http, HttpResponse, delay } from 'msw';
 import { setupServer } from 'msw/node';
-import { classifyErrorBody, classifyTransportFailure, NarratorrClient, NarratorrError } from './narratorr-client.js';
+import { classifyErrorBody, classifyTransportFailure, MAX_COVER_BYTES, NarratorrClient, NarratorrError } from './narratorr-client.js';
 import { errorBody, errorEnvelopeSchema } from '../../shared/schemas/v1/common.js';
 import { v1CapabilitiesSchema } from '../../shared/schemas/v1/capabilities.js';
 import { narratorrV1Handlers, resetMockNarratorrState, MOCK_BASE_URL } from '../mocks/narratorr-v1.js';
@@ -49,6 +49,52 @@ describe('NarratorrClient parsing (happy path against the mock)', () => {
     expect(seen!.searchParams.get('search')).toBe('manacled');
     expect(seen!.searchParams.get('limit')).toBe('12');
     expect(key).toBe('test-key');
+  });
+
+  it('fetches cover bytes and content type from the v1 cover route with the api key', async () => {
+    let path: string | null = null;
+    let key: string | null = null;
+    server.use(
+      http.get(`${MOCK_BASE_URL}/api/v1/books/:id/cover`, ({ request }) => {
+        path = new URL(request.url).pathname;
+        key = request.headers.get('x-api-key');
+        return new HttpResponse(new Uint8Array([9, 8, 7]), { headers: { 'content-type': 'image/png' } });
+      }),
+    );
+    const cover = await client.getBookCover('bk_abc');
+    expect(cover.contentType).toBe('image/png');
+    expect([...cover.bytes]).toEqual([9, 8, 7]);
+    expect(path).toBe('/api/v1/books/bk_abc/cover');
+    expect(key).toBe('test-key');
+  });
+
+  it('maps a cover 404 to an upstream NarratorrError carrying the status', async () => {
+    server.use(
+      http.get(`${MOCK_BASE_URL}/api/v1/books/:id/cover`, () =>
+        HttpResponse.json(errorBody('NOT_FOUND', 'No cover image'), { status: 404 }),
+      ),
+    );
+    await expect(client.getBookCover('bk_abc')).rejects.toMatchObject({ upstreamStatus: 404, upstreamCode: 'NOT_FOUND' });
+  });
+
+  it('refuses a cover whose declared length is over the cap without reading it', async () => {
+    server.use(
+      http.get(`${MOCK_BASE_URL}/api/v1/books/:id/cover`, () =>
+        new HttpResponse(new Uint8Array([1]), {
+          headers: { 'content-type': 'image/jpeg', 'content-length': String(MAX_COVER_BYTES + 1) },
+        }),
+      ),
+    );
+    await expect(client.getBookCover('bk_abc')).rejects.toMatchObject({ upstreamCode: 'TOO_LARGE' });
+  });
+
+  it('refuses a chunked cover that turns out larger than the cap', async () => {
+    server.use(
+      http.get(`${MOCK_BASE_URL}/api/v1/books/:id/cover`, () =>
+        new HttpResponse(new Uint8Array(MAX_COVER_BYTES + 1), { headers: { 'content-type': 'image/jpeg' } }),
+      ),
+    );
+    await expect(client.getBookCover('bk_abc')).rejects.toMatchObject({ upstreamCode: 'TOO_LARGE' });
   });
 
   it('surfaces a narratorr that predates the `search` filter (400) as an upstream error', async () => {
